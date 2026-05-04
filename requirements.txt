@@ -1,0 +1,20 @@
+# Core RAG dependencies
+langchain>=0.3.10
+langchain-core>=0.3.22
+langchain-community>=0.3.10
+langchain-chroma>=0.1.4
+langchain-mistralai>=0.2.4
+
+# Vector database
+chromadb>=0.5.23
+
+# HTML parsing
+beautifulsoup4>=4.12.3
+lxml>=5.3.0
+
+# UI
+streamlit>=1.41.0
+
+# Utilities
+python-dotenv>=1.0.1
+tqdm>=4.67.1
