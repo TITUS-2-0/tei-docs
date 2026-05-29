@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download and verify TEI P5 Guidelines from Zenodo."""
+"""Download and verify TEI P5 Guidelines from GitHub releases."""
 
 import os
 import sys
@@ -10,21 +10,19 @@ from pathlib import Path
 from urllib.request import urlopen, Request
 from urllib.error import URLError
 
-# Zenodo concept DOI (always points to latest P5 version)
-CONCEPT_DOI = "10.5281/zenodo.3413524"
-ZENODO_API_BASE = "https://zenodo.org/api/records"
+# GitHub repository
+GITHUB_REPO = "TEIC/TEI"
+GITHUB_API_BASE = "https://api.github.com/repos"
 
 # Target directory
 TARGET_DIR = Path(__file__).parent / "tei-guidelines"
 
 
-def get_latest_version_info():
-    """Fetch latest version info from Zenodo API using concept DOI."""
-    # Extract record ID from DOI
-    record_id = CONCEPT_DOI.split("/")[-1]
-    api_url = f"{ZENODO_API_BASE}/{record_id}"
+def get_latest_release_info():
+    """Fetch latest release info from GitHub API."""
+    api_url = f"{GITHUB_API_BASE}/{GITHUB_REPO}/releases/latest"
     
-    print(f"Fetching metadata from Zenodo...")
+    print(f"Fetching latest release from GitHub...")
     print(f"API URL: {api_url}")
     
     try:
@@ -32,36 +30,73 @@ def get_latest_version_info():
         with urlopen(req) as response:
             data = json.loads(response.read().decode())
         
-        # Get version and files info
-        version = data.get("metadata", {}).get("version", "unknown")
-        files = data.get("files", [])
+        version = data.get("tag_name", "unknown")
+        name = data.get("name", version)
+        assets = data.get("assets", [])
         
-        print(f"✓ Latest version: {version}")
-        print(f"✓ Available files: {len(files)}")
+        print(f"✓ Latest release: {name}")
+        print(f"✓ Tag: {version}")
+        print(f"✓ Available assets: {len(assets)}")
         
         return {
             "version": version,
-            "files": files,
-            "doi": data.get("doi", CONCEPT_DOI)
+            "name": name,
+            "assets": assets,
+            "html_url": data.get("html_url", "")
         }
     except URLError as e:
-        print(f"❌ Error fetching metadata: {e}")
+        print(f"❌ Error fetching release info: {e}")
         sys.exit(1)
 
 
-def find_release_file(files):
+def get_specific_release_info(version):
+    """Fetch specific release info from GitHub API."""
+    # Clean version tag (remove 'v' prefix if present)
+    if not version.startswith('v') and not version.startswith('P'):
+        version = f"P{version}"
+    
+    api_url = f"{GITHUB_API_BASE}/{GITHUB_REPO}/releases/tags/{version}"
+    
+    print(f"Fetching release {version} from GitHub...")
+    print(f"API URL: {api_url}")
+    
+    try:
+        req = Request(api_url, headers={'User-Agent': 'TEI-Docs-Bot/1.0'})
+        with urlopen(req) as response:
+            data = json.loads(response.read().decode())
+        
+        name = data.get("name", version)
+        assets = data.get("assets", [])
+        
+        print(f"✓ Release: {name}")
+        print(f"✓ Tag: {version}")
+        print(f"✓ Available assets: {len(assets)}")
+        
+        return {
+            "version": version,
+            "name": name,
+            "assets": assets,
+            "html_url": data.get("html_url", "")
+        }
+    except URLError as e:
+        print(f"❌ Error fetching release info: {e}")
+        print(f"Tip: Check available releases at: https://github.com/{GITHUB_REPO}/releases")
+        sys.exit(1)
+
+
+def find_release_file(assets):
     """Find the main release ZIP file from the list."""
-    # Look for files matching common patterns
-    for file_info in files:
-        filename = file_info.get("key", "")
+    # Look for files matching common patterns (tei-*.zip)
+    for asset in assets:
+        name = asset.get("name", "")
         # Look for tei-*.zip pattern
-        if filename.startswith("tei-") and filename.endswith(".zip"):
-            return file_info
+        if name.startswith("tei-") and name.endswith(".zip"):
+            return asset
     
     # Fallback: return first ZIP file
-    for file_info in files:
-        if file_info.get("key", "").endswith(".zip"):
-            return file_info
+    for asset in assets:
+        if asset.get("name", "").endswith(".zip"):
+            return asset
     
     return None
 
@@ -129,7 +164,7 @@ def check_existing_version():
     """Check if TEI guidelines already exist and return version."""
     # Check for any tei-* directory
     parent = TARGET_DIR.parent
-    existing = list(parent.glob("tei-*"))
+    existing = sorted(parent.glob("tei-*"), reverse=True)
     
     if existing:
         print(f"Found existing TEI installation(s):")
@@ -142,51 +177,67 @@ def check_existing_version():
 
 def main():
     """Main download workflow."""
+    import argparse
+    
+    parser = argparse.ArgumentParser(description='Download TEI P5 Guidelines from GitHub')
+    parser.add_argument('version', nargs='?', help='Specific version to download (e.g., 4.11.0 or P5.4.11.0)')
+    args = parser.parse_args()
+    
     print("=" * 70)
     print("TEI P5 Guidelines Download Utility")
+    print("Source: GitHub (TEIC/TEI)")
     print("=" * 70)
     print()
     
     # Check existing version
     existing_version = check_existing_version()
     
-    # Get latest version info
-    version_info = get_latest_version_info()
-    latest_version = version_info["version"]
+    # Get release info
+    if args.version:
+        release_info = get_specific_release_info(args.version)
+    else:
+        release_info = get_latest_release_info()
+    
+    version = release_info["version"]
     
     print()
     
     # Compare versions
     if existing_version:
-        if existing_version == latest_version:
-            print(f"✓ You already have the latest version: {latest_version}")
+        if existing_version == version or existing_version == version.lstrip('P'):
+            print(f"✓ You already have this version: {version}")
             response = input("\nDownload anyway? [y/N]: ").strip().lower()
             if response != 'y':
                 print("Skipping download.")
                 return
         else:
-            print(f"⚠️  Update available: {existing_version} → {latest_version}")
+            print(f"⚠️  Different version found: {existing_version}")
+            if not args.version:
+                print(f"    Latest available: {version}")
     
     # Find the main release file
-    release_file = find_release_file(version_info["files"])
+    release_file = find_release_file(release_info["assets"])
     
     if not release_file:
         print("❌ Could not find release ZIP file")
+        print(f"Visit: {release_info['html_url']}")
         sys.exit(1)
     
-    filename = release_file["key"]
-    file_url = release_file["links"]["self"]
+    filename = release_file["name"]
+    file_url = release_file["browser_download_url"]
     file_size = release_file["size"]
     
     print(f"\nFile to download: {filename}")
     print(f"Size: {file_size / (1024*1024):.1f} MB")
+    print(f"URL: {file_url}")
     print()
     
     # Confirm download
-    response = input("Proceed with download? [Y/n]: ").strip().lower()
-    if response == 'n':
-        print("Download cancelled.")
-        return
+    if not args.version:  # Auto-confirm if specific version requested
+        response = input("Proceed with download? [Y/n]: ").strip().lower()
+        if response == 'n':
+            print("Download cancelled.")
+            return
     
     # Create temp directory
     temp_dir = Path(__file__).parent / ".temp_download"
@@ -200,11 +251,37 @@ def main():
     
     print()
     
-    # Extract
+    # Create target directory for this version
     parent_dir = Path(__file__).parent
-    if not extract_zip(zip_path, parent_dir):
+    # Clean version string for directory name (remove 'P' prefix if present)
+    version_clean = version.lstrip('P').lstrip('v')
+    target_extract_dir = parent_dir / f"tei-{version_clean}"
+    
+    # Check if directory already exists
+    if target_extract_dir.exists():
+        print(f"⚠️  Directory {target_extract_dir.name} already exists")
+        response = input("Overwrite? [y/N]: ").strip().lower()
+        if response != 'y':
+            print("Extraction cancelled.")
+            shutil.rmtree(temp_dir, ignore_errors=True)
+            return
+        shutil.rmtree(target_extract_dir)
+    
+    # Create the directory and extract
+    target_extract_dir.mkdir(exist_ok=True)
+    if not extract_zip(zip_path, target_extract_dir):
         shutil.rmtree(temp_dir, ignore_errors=True)
+        shutil.rmtree(target_extract_dir, ignore_errors=True)
         sys.exit(1)
+    
+    # GitHub releases extract into a subdirectory, move contents up if needed
+    subdirs = [d for d in target_extract_dir.iterdir() if d.is_dir()]
+    if len(subdirs) == 1 and subdirs[0].name.startswith('tei'):
+        # Move contents of subdirectory up one level
+        subdir = subdirs[0]
+        for item in subdir.iterdir():
+            shutil.move(str(item), str(target_extract_dir / item.name))
+        subdir.rmdir()
     
     # Clean up
     print("\nCleaning up...")
@@ -213,12 +290,13 @@ def main():
     print()
     print("=" * 70)
     print("✓ TEI Guidelines download complete!")
-    print(f"  Version: {latest_version}")
-    print(f"  DOI: {version_info['doi']}")
+    print(f"  Version: {version}")
+    print(f"  Directory: {target_extract_dir.name}")
+    print(f"  Source: GitHub - {GITHUB_REPO}")
     print()
     print("Next steps:")
-    print("  1. Update TEI_DOCS_PATH in .env if needed")
-    print("  2. Run: python ingest.py")
+    print(f"  1. Update .env: TEI_DOCS_PATH=./{target_extract_dir.name}/doc/tei-p5-doc/en/html")
+    print("  2. Run: just ingest")
     print("=" * 70)
 
 

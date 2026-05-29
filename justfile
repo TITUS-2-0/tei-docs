@@ -9,9 +9,14 @@ default:
 install:
     pip install -r requirements.txt
 
-# Download/update TEI Guidelines from Zenodo
-download:
-    python download_tei.py
+# Download/update TEI Guidelines from GitHub
+download VERSION="":
+    #!/usr/bin/env bash
+    if [ -z "{{VERSION}}" ]; then
+        python download_tei.py
+    else
+        python download_tei.py "{{VERSION}}"
+    fi
 
 # Run ingestion pipeline (create vector database)
 ingest:
@@ -22,8 +27,15 @@ run:
     streamlit run app.py
 
 # Full setup: install deps, download TEI, and ingest
-setup: install download ingest
-    @echo "✓ Setup complete! Run 'just run' to start the chatbot."
+setup VERSION="": install
+    #!/usr/bin/env bash
+    if [ -z "{{VERSION}}" ]; then
+        just download
+    else
+        just download "{{VERSION}}"
+    fi
+    just ingest
+    echo "✓ Setup complete! Run 'just run' to start the chatbot."
 
 # Clean vector database
 clean-db:
@@ -48,7 +60,7 @@ check:
     @echo "Checking environment..."
     @python --version
     @echo ""
-    @echo "Checking .env file..."
+    @ls -d tei-* 2>/dev/null | head -1 | xargs -I {} echo "✓ TEI guidelines found: {}
     @test -f .env && echo "✓ .env exists" || echo "❌ .env not found (copy from .env.example)"
     @echo ""
     @echo "Checking MISTRAL_API_KEY..."

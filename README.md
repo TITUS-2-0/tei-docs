@@ -10,7 +10,7 @@ An AI-powered chatbot for querying the **TEI P5 Guidelines** using Retrieval-Aug
 - 🎯 **TEI-specialized** prompts optimized for TEI concepts
 - ⚡ **Powered by Mistral AI** (fast, high-quality, cost-effective)
 - 🌐 **Web interface** using Streamlit
-- 🔄 **Auto-download** latest TEI Guidelines from Zenodo
+- 🔄 **Auto-download** latest TEI Guidelines from GitHub
 
 ## 🚀 Quick Start
 
@@ -71,10 +71,12 @@ Then open http://localhost:8501 in your browser!
 ```bash
 just                  # Show all available commands
 just install          # Install Python dependencies
-just download         # Download/update TEI Guidelines from Zenodo
+just download         # Download latest TEI Guidelines from GitHub
+just download 4.11.0  # Download specific version
 just ingest           # Run ingestion pipeline (create vector DB)
 just run              # Launch the Streamlit chatbot
-just setup            # Complete setup (install + download + ingest)
+just setup            # Complete setup (install + download latest + ingest)
+just setup 4.11.0     # Setup with specific version
 just check            # Check environment and dependencies
 just rebuild          # Rebuild vector database from scratch
 just clean-all        # Clean all data (vector DB + TEI files)
@@ -149,17 +151,28 @@ Much cheaper than GPT-4!
 TEI releases new versions periodically. To update:
 
 ```bash
-just download        # Downloads latest from Zenodo
-just rebuild         # Rebuilds vector database
+# Download latest version
+just download
+
+# Download specific version
+just download 4.11.0
+# or
+just download P5.4.11.0
+
+# Rebuild vector database
+just rebuild
 ```
 
 Or manually:
 ```bash
-python download_tei.py
+python download_tei.py              # Latest
+python download_tei.py 4.11.0       # Specific version
 python ingest.py
 ```
 
-The download script automatically checks Zenodo for the latest version using the concept DOI [10.5281/zenodo.3413524](https://doi.org/10.5281/zenodo.3413524).
+After downloading a new version, update the `TEI_DOCS_PATH` in `.env` to point to the new directory (e.g., `./tei-4.12.0/doc/tei-p5-doc/en/html`).
+
+The download script fetches releases from the official [TEIC/TEI GitHub repository](https://github.com/TEIC/TEI/releases).
 
 ## 🛠️ Development
 
@@ -193,7 +206,12 @@ Create `.env` file from `.env.example` and add your Mistral API key.
 
 ### "Vector store not found"
 Run `just ingest` (or `python ingest.py`) to create the vector database.
+ from GitHub.
 
+To download a specific version:
+```bash
+just download 4.11.0
+```
 ### "No TEI documentation found"
 Run `just download` (or `python download_tei.py`) to download TEI Guidelines.
 
@@ -202,7 +220,8 @@ Run `just download` (or `python download_tei.py`) to download TEI Guidelines.
 - Use `mistral-large-latest` model for best quality
 - Check that ingestion completed successfully
 
-### Slow responses
+### TEI GitHub Releases**: https://github.com/TEIC/TEI/releases
+- **Slow responses
 - Use `open-mistral-7b` for faster (but slightly lower quality) responses
 - Reduce `RETRIEVAL_K` to retrieve fewer documents
 
