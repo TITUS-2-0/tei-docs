@@ -233,10 +233,6 @@ Run `just download` (or `python download_tei.py`) to download TEI Guidelines.
 - **Streamlit**: https://streamlit.io/
 - **ChromaDB**: https://docs.trychroma.com/
 
-## 📝 License
-
-This tool processes the TEI Guidelines documentation. Please refer to the [TEI Consortium](https://tei-c.org/) for documentation licensing.
-
 ## 🤝 Contributing
 
 To add features or fix bugs:
